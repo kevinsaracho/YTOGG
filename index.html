@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OGG Opus · YouTube Extractor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=Bebas+Neue&family=DM+Sans:wght@300;400;500;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #f5f0e8;
+      --ink:      #1a1508;
+      --muted:    #8a8070;
+      --border:   #d8cfc0;
+      --accent:   #d4420a;
+      --accent2:  #0a6dd4;
+      --surface:  #ede8df;
+      --white:    #faf8f4;
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--ink); font-family: 'DM Sans', sans-serif; }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed; inset: 0; pointer-events: none; z-index: 100;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      background-repeat: repeat;
+      background-size: 200px;
+      opacity: 0.5;
+    }
+
+    .page {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* ── Header ── */
+    header {
+      padding: 40px 0 32px;
+      border-bottom: 1.5px solid var(--border);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(3rem, 9vw, 6.5rem);
+      line-height: 0.9;
+      letter-spacing: 0.02em;
+      color: var(--ink);
+    }
+
+    .logo em { color: var(--accent); font-style: normal; }
+
+    .header-meta {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+      line-height: 1.8;
+      letter-spacing: 0.08em;
+      padding-bottom: 8px;
+    }
+
+    /* ── Main ── */
+    main {
+      padding: 52px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    /* URL section */
+    .section-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .url-wrap {
+      display: flex;
+      gap: 0;
+      border: 1.5px solid var(--ink);
+      background: var(--white);
+    }
+
+    .url-wrap input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-family: 'DM Mono', monospace;
+      font-size: 14px;
+      color: var(--ink);
+      padding: 16px 18px;
+      outline: none;
+    }
+
+    .url-wrap input::placeholder { color: var(--muted); }
+
+    .paste-btn {
+      background: var(--surface);
+      border: none;
+      border-left: 1.5px solid var(--ink);
+      padding: 0 18px;
+      cursor: pointer;
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      transition: background 0.15s, color 0.15s;
+    }
+    .paste-btn:hover { background: var(--ink); color: var(--bg); }
+
+    /* Divider */
+    .divider {
+      height: 1.5px;
+      background: var(--border);
+      margin: 36px 0;
+    }
+
+    /* Bitrate row */
+    .bitrate-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .bit-card {
+      border: 1.5px solid var(--border);
+      background: var(--white);
+      padding: 16px 12px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+      position: relative;
+    }
+
+    .bit-card:hover { border-color: var(--ink); }
+
+    .bit-card.active {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: var(--white);
+    }
+
+    .bit-card .bit-val {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 28px;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      display: block;
+    }
+
+    .bit-card .bit-unit {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: block;
+      margin-top: 3px;
+    }
+
+    .bit-card.active .bit-unit { color: rgba(255,255,255,0.7); }
+
+    .bit-card[data-val="direct"] .bit-val { font-size: 18px; letter-spacing: 0.06em; }
+    .bit-card[data-val="direct"].active { background: var(--accent2); border-color: var(--accent2); }
+
+    /* Download button */
+    .dl-btn {
+      margin-top: 36px;
+      width: 100%;
+      padding: 20px;
+      background: var(--ink);
+      border: 1.5px solid var(--ink);
+      color: var(--bg);
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 22px;
+      letter-spacing: 0.12em;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .dl-btn:hover { background: var(--accent); border-color: var(--accent); }
+    .dl-btn:disabled { opacity: 0.4; cursor: not-allowed; background: var(--ink); }
+
+    .dl-btn svg { width: 20px; height: 20px; }
+
+    /* Status */
+    #status-wrap {
+      margin-top: 20px;
+      min-height: 24px;
+    }
+
+    .status-msg {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.05em;
+      padding: 12px 14px;
+      border-left: 3px solid var(--muted);
+      background: var(--surface);
+      display: none;
+    }
+
+    .status-msg.visible { display: block; }
+    .status-msg.loading { border-color: var(--accent2); color: var(--accent2); }
+    .status-msg.error   { border-color: var(--accent);  color: var(--accent);  }
+    .status-msg.ok      { border-color: #2a9d2a;        color: #2a9d2a;        }
+
+    /* Progress */
+    .progress-track {
+      height: 2px;
+      background: var(--border);
+      margin-top: 12px;
+      overflow: hidden;
+      display: none;
+    }
+    .progress-track.visible { display: block; }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    /* Note */
+    .note {
+      margin-top: 32px;
+      padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.8;
+    }
+
+    .note strong { color: var(--ink); }
+
+    /* ── Footer ── */
+    footer {
+      border-top: 1.5px solid var(--border);
+      padding: 20px 0;
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--ink); }
+
+    @media (max-width: 520px) {
+      .logo { font-size: 3.2rem; }
+      .header-meta { display: none; }
+      .bitrate-row { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="logo">
+      YT<em>→</em>OGG<br>OPUS
+    </div>
+    <div class="header-meta">
+      codec · opus<br>
+      formato · ogg<br>
+      powered by cobalt
+    </div>
+  </header>
+
+  <main>
+    <div class="section-label">01 — URL de YouTube</div>
+    <div class="url-wrap">
+      <input
+        type="text"
+        id="urlInput"
+        placeholder="https://youtube.com/watch?v=..."
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <button class="paste-btn" id="pasteBtn">Pegar</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section-label">02 — Tasa de bits</div>
+    <div class="bitrate-row">
+      <div class="bit-card active" data-val="64">
+        <span class="bit-val">64</span>
+        <span class="bit-unit">kbps</span>
+      </div>
+      <div class="bit-card" data-val="96">
+        <span class="bit-val">96</span>
+        <span class="bit-unit">kbps</span>
+      </div>
+      <div class="bit-card" data-val="128">
+        <span class="bit-val">128</span>
+        <span class="bit-unit">kbps</span>
+      </div>
+      <div class="bit-card" data-val="direct">
+        <span class="bit-val">BEST</span>
+        <span class="bit-unit">directa</span>
+      </div>
+    </div>
+
+    <button class="dl-btn" id="dlBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3v13M5 13l7 7 7-7"/><line x1="3" y1="22" x2="21" y2="22"/>
+      </svg>
+      Descargar Audio
+    </button>
+
+    <div class="progress-track" id="progressTrack">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+
+    <div id="status-wrap">
+      <div class="status-msg" id="statusMsg"></div>
+    </div>
+
+    <div class="note">
+      <strong>BEST / Directa</strong> — obtiene el audio original sin recodificar (mayor calidad).<br>
+      <strong>64 / 96 / 128 kbps</strong> — convierte a Opus con la tasa de bits seleccionada.<br>
+      <strong>Nota:</strong> Se usa la API pública de Cobalt. Para videos sin restricciones de edad.
+    </div>
+  </main>
+
+  <footer>
+    <span>ogg · opus · cobalt api</span>
+    <a href="https://cobalt.tools" target="_blank" rel="noopener">cobalt.tools ↗</a>
+  </footer>
+
+</div>
+
+<script>
+  // ── Bitrate selector ──
+  const cards = document.querySelectorAll('.bit-card');
+  let bitrate = '64';
+
+  cards.forEach(c => {
+    c.addEventListener('click', () => {
+      cards.forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      bitrate = c.dataset.val;
+    });
+  });
+
+  // ── Paste button ──
+  document.getElementById('pasteBtn').addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      document.getElementById('urlInput').value = text;
+    } catch {
+      document.getElementById('urlInput').focus();
+    }
+  });
+
+  // ── Status helpers ──
+  const statusEl  = document.getElementById('statusMsg');
+  const trackEl   = document.getElementById('progressTrack');
+  const fillEl    = document.getElementById('progressFill');
+
+  function setStatus(msg, type = '') {
+    statusEl.textContent = msg;
+    statusEl.className = 'status-msg' + (type ? ' visible ' + type : '');
+  }
+
+  function setProgress(pct) {
+    if (pct <= 0) { trackEl.classList.remove('visible'); fillEl.style.width = '0%'; return; }
+    trackEl.classList.add('visible');
+    fillEl.style.width = pct + '%';
+  }
+
+  // ── Download ──
+  document.getElementById('dlBtn').addEventListener('click', download);
+  document.getElementById('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') download(); });
+
+  async function download() {
+    const url = document.getElementById('urlInput').value.trim();
+    const btn = document.getElementById('dlBtn');
+
+    if (!url) { setStatus('⚠ Pega una URL de YouTube.', 'error'); return; }
+    if (!url.match(/youtube\.com|youtu\.be/)) { setStatus('⚠ URL no válida. Usa un enlace de YouTube.', 'error'); return; }
+
+    btn.disabled = true;
+    setStatus('⏳ Conectando con Cobalt API...', 'loading');
+    setProgress(15);
+
+    try {
+      // Mapear bitrate al formato de cobalt
+      const audioFormat = 'ogg';
+      const audioBitrate = bitrate === 'direct' ? '320' : bitrate; // 320 = mejor calidad disponible en cobalt
+
+      const body = {
+        url,
+        downloadMode: 'audio',
+        audioFormat,
+        audioBitrate,
+        filenameStyle: 'pretty',
+      };
+
+      setProgress(30);
+
+      // Llamada a nuestra función serverless (proxy a cobalt)
+      const resp = await fetch('/api/cobalt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+
+      const data = await resp.json();
+      setProgress(65);
+
+      if (!resp.ok || data.error) {
+        const msg = data.error || `Error ${resp.status}`;
+        throw new Error(msg);
+      }
+
+      // cobalt devuelve status: 'tunnel' o 'redirect'
+      if (data.status === 'tunnel' || data.status === 'redirect') {
+        setStatus('⬇ Iniciando descarga...', 'loading');
+        setProgress(85);
+
+        const filename = (data.filename || 'audio.ogg').replace(/\.[^.]+$/, '.ogg');
+        await triggerDownload(data.url, filename);
+
+        setProgress(100);
+        setStatus('✓ Descarga iniciada: ' + filename, 'ok');
+        setTimeout(() => setProgress(0), 2500);
+
+      } else if (data.status === 'error') {
+        throw new Error(data.error?.code || 'Error de Cobalt');
+      } else {
+        throw new Error('Respuesta inesperada de Cobalt: ' + data.status);
+      }
+
+    } catch (err) {
+      setStatus('✗ ' + friendlyError(err.message), 'error');
+      setProgress(0);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function triggerDownload(fileUrl, filename) {
+    // Para URLs de tunnel de cobalt, hacemos fetch y creamos blob
+    try {
+      const r = await fetch(fileUrl);
+      if (!r.ok) throw new Error('fetch failed');
+      const blob = await r.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch {
+      // Fallback: abrir en nueva pestaña
+      window.open(fileUrl, '_blank');
+    }
+  }
+
+  function friendlyError(msg) {
+    if (!msg) return 'Error desconocido';
+    const m = msg.toLowerCase();
+    if (m.includes('age') || m.includes('login') || m.includes('sign')) return 'Video restringido por edad (requiere cuenta de YouTube)';
+    if (m.includes('private'))     return 'El video es privado';
+    if (m.includes('unavailable')) return 'El video no está disponible';
+    if (m.includes('rate') || m.includes('limit')) return 'Límite de peticiones alcanzado. Espera un momento.';
+    if (m.includes('fetch'))       return 'Error de red. Verifica tu conexión.';
+    return msg.slice(0, 120);
+  }
+</script>
+</body>
+</html>
